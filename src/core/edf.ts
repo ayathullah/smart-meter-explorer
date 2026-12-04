@@ -1,0 +1,9 @@
+import type {Challenge,CumulativePoint,Reading} from './types';
+import {cumulative} from './calculations';
+import {dayOfInterval,isPeak,localDateOfInterval} from './time';
+export interface EdfObservation {id:string;challengeId:string;observedUtc:string;reported:number;decimals:number;notes:string}
+export interface Match {point:CumulativePoint;minutesBefore:number;difference:number}
+export function dailyChallenge(readings:Reading[],challenge:Challenge,cutoff=challenge.endUtc){const result=new Map<string,{date:string;total:number;peak:number;offPeak:number;percentage:number|null}>();for(const r of readings){const t=Date.parse(r.endUtc);if(t<=Date.parse(challenge.startUtc)||t>Date.parse(cutoff)||t>Date.parse(challenge.endUtc)||!challenge.weekdays.includes(dayOfInterval(r.endUtc)))continue;const date=localDateOfInterval(r.endUtc);const x=result.get(date)||{date,total:0,peak:0,offPeak:0,percentage:null};x.total+=r.kwh;if(isPeak(r.endUtc,challenge.peakStartMinute,challenge.peakEndMinute))x.peak+=r.kwh;else x.offPeak+=r.kwh;x.percentage=x.total?x.peak/x.total*100:null;result.set(date,x);}return [...result.values()].sort((a,b)=>a.date.localeCompare(b.date));}
+/** Rounding to n decimal places: displayed x represents [x-0.5*10^-n, x+0.5*10^-n). */
+export function matchingCutoffs(points:CumulativePoint[],observation:EdfObservation):Match[]{const unit=10**(-observation.decimals),half=unit/2;const at=Date.parse(observation.observedUtc);return points.filter(p=>p.percentage!==null&&Date.parse(p.cutoffUtc)<=at&&p.percentage>=observation.reported-half-1e-10&&p.percentage<observation.reported+half-1e-10).map(point=>({point,minutesBefore:(at-Date.parse(point.cutoffUtc))/60000,difference:point.percentage!-observation.reported})).sort((a,b)=>a.minutesBefore-b.minutesBefore);}
+export function challengePoints(readings:Reading[],challenge:Challenge){return cumulative(readings,challenge);}
